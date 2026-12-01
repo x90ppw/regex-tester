@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Regex Tester — test regular expressions in your browser</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; padding: 24px 16px 48px; background: #f6f7f9; color: #1c2333; }
+  @media (prefers-color-scheme: dark) { body { background: #14161c; color: #e6e8ee; } }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  p.sub { color: #667085; margin: 0 0 20px; }
+  @media (prefers-color-scheme: dark) { p.sub { color: #9aa3b2; } }
+  label { display: block; font-weight: 600; font-size: .85rem; margin: 16px 0 6px; }
+  input[type="text"], textarea { width: 100%; padding: 10px 12px; border: 1px solid #c8cdd8; border-radius: 8px; font: 15px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: #fff; color: inherit; }
+  @media (prefers-color-scheme: dark) { input[type="text"], textarea { background: #1e212b; border-color: #3a3f4d; } }
+  textarea { min-height: 140px; resize: vertical; white-space: pre-wrap; }
+  .flags { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; font-size: .9rem; }
+  .flags label { display: inline-flex; align-items: center; gap: 5px; font-weight: 400; margin: 0; cursor: pointer; }
+  .flags code { background: #e8eaef; padding: 1px 6px; border-radius: 4px; font-size: .82rem; }
+  @media (prefers-color-scheme: dark) { .flags code { background: #2a2e3a; } }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .presets button, .actions button { border: 1px solid #c8cdd8; background: #fff; color: inherit; border-radius: 999px; padding: 5px 12px; font-size: .85rem; cursor: pointer; }
+  .presets button:hover, .actions button:hover { border-color: #4f7cff; }
+  @media (prefers-color-scheme: dark) { .presets button, .actions button { background: #1e212b; border-color: #3a3f4d; } }
+  .actions { display: flex; gap: 8px; margin-top: 16px; }
+  #error { color: #c0392b; font-size: .9rem; min-height: 1.2em; margin-top: 8px; white-space: pre-wrap; }
+  #highlight { border: 1px solid #c8cdd8; border-radius: 8px; padding: 10px 12px; min-height: 80px; font: 15px/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; background: #fff; }
+  @media (prefers-color-scheme: dark) { #highlight { background: #1e212b; border-color: #3a3f4d; } }
+  #highlight mark { background: #ffe08a; color: inherit; border-radius: 3px; padding: 0 1px; }
+  #highlight mark:nth-of-type(even) { background: #a8d8ff; }
+  #stats { font-size: .9rem; color: #667085; margin: 8px 0 0; }
+  @media (prefers-color-scheme: dark) { #stats { color: #9aa3b2; } }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: .9rem; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e2e5ea; vertical-align: top; }
+  @media (prefers-color-scheme: dark) { th, td { border-color: #2c303c; } }
+  td code, th code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; word-break: break-all; }
+  .empty { color: #667085; font-size: .9rem; }
+  footer { margin-top: 28px; font-size: .82rem; color: #667085; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Regex Tester</h1>
+  <p class="sub">Type a pattern and some text — matches are highlighted live, entirely in your browser. No data leaves the page.</p>
+
+  <label for="pattern">Regular expression</label>
+  <input id="pattern" type="text" value="\b[\w.+-]+@[\w-]+\.[\w.]+\b" spellcheck="false" autocomplete="off">
+  <div class="flags" id="flags">
+    <label><input type="checkbox" data-flag="g" checked> <code>g</code> global</label>
+    <label><input type="checkbox" data-flag="i"> <code>i</code> ignore case</label>
+    <label><input type="checkbox" data-flag="m"> <code>m</code> multiline</label>
+    <label><input type="checkbox" data-flag="s"> <code>s</code> dot matches newline</label>
+    <label><input type="checkbox" data-flag="u"> <code>u</code> unicode</label>
+  </div>
+  <div class="presets" id="presets"></div>
+  <div id="error" role="alert"></div>
+
+  <label for="text">Test text</label>
+  <textarea id="text" spellcheck="false">Contact us at hello@example.com or support@shop.io.
+Order #4821 shipped on 2026-11-30, tracking 1Z999AA10123456784.
+Call +1 (415) 555-0132 between 09:00 and 17:30.</textarea>
+
+  <div class="actions">
+    <button id="copyPattern" type="button">Copy pattern</button>
+    <button id="copyMatches" type="button">Copy matches</button>
+    <button id="clearText" type="button">Clear text</button>
+  </div>
+
+  <label>Highlighted matches</label>
+  <div id="highlight" aria-live="polite"></div>
+  <p id="stats"></p>
+
+  <label>Match details</label>
+  <div id="matches"></div>
+
+  <footer>Uses the JavaScript <code>RegExp</code> engine built into your browser. Flags and presets are applied as typed — invalid patterns show the engine's own error message.</footer>
+</main>
+<script>
+(function () {
+  "use strict";
+
+  var PRESETS = [
+    { name: "Email", pattern: "\\b[\\w.+-]+@[\\w-]+\\.[\\w.]+\\b" },
+    { name: "URL", pattern: "https?:\\/\\/[^\\s/$.?#].[^\\s]*" },
+    { name: "Date (YYYY-MM-DD)", pattern: "\\b\\d{4}-\\d{2}-\\d{2}\\b" },
+    { name: "Time (HH:MM)", pattern: "\\b\\d{2}:\\d{2}\\b" },
+    { name: "Phone (US)", pattern: "\\+?1?[-.\\s]?\\(?\\d{3}\\)?[-.\\s]?\\d{3}[-.\\s]?\\d{4}\\b" },
+    { name: "Hashtag", pattern: "#[\\w-]+" },
+    { name: "IPv4", pattern: "\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b" },
+    { name: "Hex color", pattern: "#(?:[0-9a-fA-F]{3}){1,2}\\b" }
+  ];
+
+  var patternEl = document.getElementById("pattern");
+  var textEl = document.getElementById("text");
+  var errorEl = document.getElementById("error");
+  var highlightEl = document.getElementById("highlight");
+  var statsEl = document.getElementById("stats");
+  var matchesEl = document.getElementById("matches");
+  var flagBoxes = Array.prototype.slice.call(document.querySelectorAll("#flags input"));
+
+  var presetsEl = document.getElementById("presets");
+  PRESETS.forEach(function (p) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = p.name;
+    b.addEventListener("click", function () {
+      patternEl.value = p.pattern;
+      run();
+      patternEl.focus();
+    });
+    presetsEl.appendChild(b);
+  });
+
+  function activeFlags() {
+    return flagBoxes.filter(function (c) { return c.checked; })
+      .map(function (c) { return c.dataset.flag; }).join("");
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function run() {
+    var source = patternEl.value;
+    var text = textEl.value;
+    var flags = activeFlags();
+    var re;
+    try {
+      re = new RegExp(source, flags);
+    } catch (e) {
+      errorEl.textContent = "Invalid pattern: " + e.message;
+      highlightEl.textContent = text;
+      statsEl.textContent = "";
+      matchesEl.innerHTML = '<p class="empty">Fix the pattern to see matches.</p>';
+      return;
+    }
+    errorEl.textContent = "";
+
+    var global = flags.indexOf("g") !== -1;
+    var found = [];
+    if (global) {
+      var m;
+      re.lastIndex = 0;
+      while ((m = re.exec(text)) !== null) {
+        found.push(m);
+        if (m[0] === "") re.lastIndex++; // avoid infinite loop on empty matches
+      }
+    } else {
+      var single = re.exec(text);
+      if (single) found.push(single);
+    }
+
+    // Highlighted output
+    if (!found.length) {
+      highlightEl.textContent = text;
+    } else {
+      var html = "", last = 0;
+      found.forEach(function (m) {
+        html += escapeHtml(text.slice(last, m.index));
+        html += "<mark>" + escapeHtml(m[0] || "∅") + "</mark>";
+        last = m.index + m[0].length;
+      });
+      html += escapeHtml(text.slice(last));
+      highlightEl.innerHTML = html;
+    }
+
+    statsEl.textContent = found.length
+      ? found.length + (found.length === 1 ? " match" : " matches") + " found"
+      : "No matches";
+
+    // Match detail table
+    if (!found.length) {
+      matchesEl.innerHTML = '<p class="empty">No matches in the test text.</p>';
+      return;
+    }
+    var rows = found.map(function (m, i) {
+      var groups = [];
+      for (var g = 1; g < m.length; g++) {
+        groups.push("Group " + g + ": " + (m[g] === undefined ? "(no match)" : JSON.stringify(m[g])));
+      }
+      return "<tr><td>" + (i + 1) + "</td><td><code>" + escapeHtml(m[0]) + "</code></td>" +
+        "<td>" + m.index + "</td><td>" + (groups.length ? escapeHtml(groups.join(" · ")) : "—") + "</td></tr>";
+    }).join("");
+    matchesEl.innerHTML = "<table><thead><tr><th>#</th><th>Match</th><th>Index</th><th>Capture groups</th></tr></thead><tbody>" + rows + "</tbody></table>";
+  }
+
+  function copyText(t, btn, label) {
+    if (!t) return;
+    var done = function () { btn.textContent = "Copied!"; setTimeout(function () { btn.textContent = label; }, 1200); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(done, function () { fallbackCopy(t); done(); });
+    } else { fallbackCopy(t); done(); }
+  }
+  function fallbackCopy(t) {
+    var ta = document.createElement("textarea");
+    ta.value = t; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (e) { /* clipboard unavailable */ }
+    document.body.removeChild(ta);
+  }
+
+  document.getElementById("copyPattern").addEventListener("click", function () {
+    copyText(patternEl.value, this, "Copy pattern");
+  });
+  document.getElementById("copyMatches").addEventListener("click", function () {
+    var rows = matchesEl.querySelectorAll("tbody tr td:nth-child(2) code");
+    var list = Array.prototype.map.call(rows, function (c) { return c.textContent; });
+    copyText(list.join("\n"), this, "Copy matches");
+  });
+  document.getElementById("clearText").addEventListener("click", function () {
+    textEl.value = ""; run(); textEl.focus();
+  });
+
+  [patternEl, textEl].forEach(function (el) { el.addEventListener("input", run); });
+  flagBoxes.forEach(function (c) { c.addEventListener("change", run); });
+
+  run();
+})();
+</script>
+</body>
+</html>
